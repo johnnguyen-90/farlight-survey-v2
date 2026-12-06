@@ -17,6 +17,14 @@ burst ring and the gains floating off the site (`+92 DATA`, `+30¢ salvage`);
 the ship wears a soft halo so it reads at a glance; and when the objective
 is off-screen, a gold arrow on the screen edge points the way with its range.
 
+**Mechanic pass (v3):** a **survey streak** — every survey chained without
+docking pays a growing data bonus (+5 per streak level, capped at +30), shown
+as a gold pill under the HUD (`SURVEY STREAK ×3 · NEXT SURVEY +20 DATA`) and
+as a gold line under the survey burst. Docking at Kestrel Station ends the
+streak, so every low-fuel leg becomes a push-your-luck call: fly on for the
+next site and keep the chain, or dock safe and start over. The end screen
+reports your best streak of the run.
+
 ## How to play
 
 - **Fly** — `[W]` thrust, `[A]`/`[D]` turn, `[S]` brake. She drifts, so fly ahead

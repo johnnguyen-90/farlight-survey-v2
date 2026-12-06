@@ -24,6 +24,8 @@ export function createGame(seed) {
     effects: [],        // { kind, x, y, r, t0, text, sub } — render-only juice
                         // for scan/survey completions; never feeds the sim
     rockHits: 0,
+    streak: 0,          // surveys chained since the last docking
+    bestStreak: 0,      // longest chain this run
     refuelled: 0,
     scooped: 0,
     strandedTimer: 0,
@@ -91,6 +93,9 @@ export function stepGame(game, world, ship, ctrl, dt) {
   ship.docked = dStation < CFG.dockRange && speed(ship) < CFG.dockSpeed && ship.fuel >= 0;
   if (ship.docked && !wasDocked) {
     logLine(game, 'Docked at Kestrel Station. Refuelling and repairs underway — press 1-4 for refits.');
+    // Docking ends the survey streak: the price of a safe refuel.
+    if (game.streak >= 2) logLine(game, `Survey streak ×${game.streak} ends at the dock.`);
+    game.streak = 0;
   }
   if (ship.docked) {
     const before = ship.fuel;
@@ -245,7 +250,13 @@ function completeSurvey(game, world, ship, site) {
   const finding = rollFinding(game.rng, site.type);
   site.charted = true;
   site.finding = finding;
-  ship.data += CFG.dataPerSurvey + finding.data;
+  // Survey streak: each survey chained without docking pays a growing
+  // data bonus — the push-your-luck call is whether to fly on low fuel
+  // for the next site or dock and reset the streak to zero.
+  game.streak += 1;
+  game.bestStreak = Math.max(game.bestStreak, game.streak);
+  const streakBonus = Math.min(CFG.streakBonusCap, CFG.streakBonusPer * game.streak);
+  ship.data += CFG.dataPerSurvey + finding.data + streakBonus;
   ship.credits += finding.credits;
   ship.fuel = Math.min(maxFuel(ship), ship.fuel + finding.fuel);
   ship.hull = Math.max(0, ship.hull + finding.hull);
@@ -260,12 +271,12 @@ function completeSurvey(game, world, ship, site) {
   const n = chartedCount(world);
   // The reward moment gets a visual payoff in the renderer: a burst ring
   // and the gains floating up off the site (+DATA, then credits / hull).
-  const dataGain = CFG.dataPerSurvey + finding.data;
+  const dataGain = CFG.dataPerSurvey + finding.data + streakBonus;
   const sub = finding.credits > 0 ? `+${finding.credits}¢ salvage`
     : finding.hull < 0 ? `${finding.hull} hull` : '';
   game.effects.push({
     kind: 'survey', x: site.x, y: site.y, r: site.radius, t0: game.time,
-    text: `+${dataGain} DATA`, sub,
+    text: `+${dataGain} DATA`, sub, streak: game.streak,
   });
   logLine(game, `SURVEY ${site.name} (${n}/12): ${finding.text}${extra}`);
 }
@@ -300,6 +311,8 @@ function endGame(game, world, ship, won, reason) {
     hull: Math.round(ship.hull),
     distance: Math.round(ship.distance),
     rockHits: game.rockHits,
+    streak: game.streak,
+    bestStreak: game.bestStreak,
     refuelled: Math.round(game.refuelled),
     scooped: Math.round(game.scooped),
     refits: [...ship.refits],

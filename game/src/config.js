@@ -30,6 +30,12 @@ export const CFG = {
   dataPerSurvey: 42,      // base data banked per surveyed site
   creditsStart: 25,
 
+  // Survey streak (v3): each survey chained without docking pays a
+  // growing data bonus — the push-your-luck call is whether to fly on
+  // with low fuel for the next site or dock and reset the streak.
+  streakBonusPer: 5,    // extra data per streak level on a survey
+  streakBonusCap: 30,   // streak bonus caps here (streak 6+)
+
   // Scan / survey channels.
   scanRange: 260,
   scanTime: 2.0,

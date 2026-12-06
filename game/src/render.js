@@ -439,6 +439,12 @@ function drawEffects(ctx, game, toScreen, zoom) {
       ctx.fillStyle = e.sub.startsWith('+') ? '#ffcf7a' : '#ff8a7a';
       ctx.fillText(e.sub, sx, ty + 17);
     }
+    // A live survey streak gets its own gold line under the gains.
+    if (e.streak >= 2) {
+      ctx.font = FONT;
+      ctx.fillStyle = '#ffcf7a';
+      ctx.fillText(`STREAK ×${e.streak}`, sx, ty + (e.sub ? 34 : 17));
+    }
     ctx.globalAlpha = 1;
     ctx.textAlign = 'left';
   }
@@ -523,6 +529,23 @@ function drawHud(ctx, game, world, ship) {
   ctx.font = FONT;
   ctx.fillText(`SEED ${game.seed}   ${fmtTime(game.time)}`, 980, 28);
   ctx.fillText('M mute', 1190, 28);
+
+  // Survey streak: a gold pill above the log while a streak is live —
+  // the push-your-luck number, and what the next survey would pay.
+  // Docking resets it to zero, so the pill only shows while it matters.
+  if (game.phase === 'playing' && game.streak >= 2) {
+    const nextBonus = Math.min(CFG.streakBonusCap, CFG.streakBonusPer * (game.streak + 1));
+    const text = `SURVEY STREAK ×${game.streak}  ·  NEXT SURVEY +${nextBonus} DATA`;
+    ctx.font = FONT_BIG;
+    const w = ctx.measureText(text).width + 28;
+    const px = 10, py = CFG.viewH - 16 - 6 * 19 - 44;
+    ctx.fillStyle = 'rgba(4,8,18,0.72)';
+    ctx.fillRect(px, py, w, 26);
+    ctx.strokeStyle = 'rgba(255,207,122,0.55)';
+    ctx.strokeRect(px + 0.5, py + 0.5, w, 26);
+    ctx.fillStyle = '#ffcf7a';
+    ctx.fillText(text, px + 14, py + 18);
+  }
 
   // Docked shop: refit list.
   if (ship.docked && game.phase === 'playing') {
@@ -684,7 +707,7 @@ function drawTitle(ctx, game, world, ship) {
   const lines = [
     ['FLY', '[W] thrust   [A]/[D] turn   [S] brake   — or click the map to lay in a course'],
     ['SCAN', 'Fly close, hold [E] — the log tells you what a survey might find'],
-    ['SURVEY', 'Hold [F] to chart the site: data, salvage credits, fuel — sometimes a sting'],
+    ['SURVEY', 'Hold [F] to chart the site: data, salvage, fuel — chain surveys for a streak bonus; docking ends it.'],
     ['FUEL', 'Dock at Kestrel Station to refuel & repair, or scoop a gas giant’s storm band'],
     ['REFITS', 'Spend credits at the station till: tank, thrusters, scanner, hull plating'],
     ['DANGER', 'Rocks dent the hull. The star and lava worlds burn it. Dry tanks strand you.'],
@@ -727,6 +750,7 @@ function drawEnd(ctx, game, won) {
     ['Sites charted', `${s.charted}/12`],
     ['Mission time', fmtTime(s.time)],
     ['Data banked', `${s.data}`],
+    ['Best survey streak', `×${s.bestStreak || 0}`],
     ['Credits', `${s.credits}¢`],
     ['Rock impacts', `${s.rockHits}`],
     ['Distance flown', `${(s.distance / 1000).toFixed(1)}k units`],
