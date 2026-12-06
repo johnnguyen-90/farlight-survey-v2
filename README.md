@@ -10,6 +10,13 @@ lava worlds, a gas giant, a ringed world, a barren rock, a derelict station,
 ancient ruins, a comet and a void anomaly. Every site is procedurally placed
 per seed and drawn differently, readable in a single frame.
 
+**Polish pass (v2):** an objective line under the HUD always names the next
+step ("HOLD [E] TO SCAN …", "COURSE SET — LYRA · 222", a fuel warning when
+the tanks run low); finishing a scan or survey pays off visually with a
+burst ring and the gains floating off the site (`+92 DATA`, `+30¢ salvage`);
+the ship wears a soft halo so it reads at a glance; and when the objective
+is off-screen, a gold arrow on the screen edge points the way with its range.
+
 ## How to play
 
 - **Fly** — `[W]` thrust, `[A]`/`[D]` turn, `[S]` brake. She drifts, so fly ahead

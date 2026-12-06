@@ -1,5 +1,7 @@
 // Canvas renderer — the whole look of FARLIGHT SURVEY: per-type site art,
-// the star and station, the ship, HUD, discovery log, minimap and the
+// the star and station, the ship (haloed, so it reads at a glance), HUD,
+// the objective line and channel banner, scan/survey completion bursts,
+// the off-screen objective arrow, discovery log, minimap and the
 // title / win / lose screens. Reads game state only; never mutates it.
 
 import { CFG } from './config.js';
@@ -29,6 +31,10 @@ export function render(ctx, game, world, ship, view) {
   for (const rock of world.rocks) drawRock(ctx, rock, toScreen, zoom, game.time);
   if (game.course) drawCourse(ctx, game, ship, toScreen, zoom);
   if (game.phase !== 'title') drawShip(ctx, ship, toScreen, zoom, game.time);
+  if (game.phase === 'playing') {
+    drawEffects(ctx, game, toScreen, zoom);
+    drawTargetArrow(ctx, game, world, ship, toScreen);
+  }
 
   drawHud(ctx, game, world, ship);
   drawLog(ctx, game);
@@ -357,6 +363,16 @@ function drawCourse(ctx, game, ship, toScreen, zoom) {
 function drawShip(ctx, ship, toScreen, zoom, t) {
   const [sx, sy] = toScreen(ship.x, ship.y);
   const r = Math.max(7, CFG.shipRadius * zoom);
+  // A soft halo + slow pulse ring, so the eye finds the one small ship in
+  // a very large cluster at a glance.
+  const halo = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * 3.1);
+  halo.addColorStop(0, 'rgba(127,212,255,0.20)');
+  halo.addColorStop(1, 'rgba(127,212,255,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(sx, sy, r * 3.1, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(127,212,255,0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(sx, sy, r * (1.7 + 0.18 * Math.sin(t * 3)), 0, Math.PI * 2); ctx.stroke();
   ctx.save();
   ctx.translate(sx, sy);
   ctx.rotate(ship.angle);
@@ -382,6 +398,90 @@ function drawShip(ctx, ship, toScreen, zoom, t) {
   ctx.restore();
   if (ship.scooping) label(ctx, 'SCOOPING…', sx, sy - r - 12, '#d9a06a');
   if (ship.docked) label(ctx, 'DOCKED', sx, sy - r - 12, '#9fc6ee');
+}
+
+// --- completion juice ------------------------------------------------------
+// A scan or survey finishing is the game's reward beat: an expanding ring
+// off the site and the gains floating up. Purely cosmetic — the effect
+// records live in game state and are functions of game.time only, so a
+// staged scene renders the identical frame on every run.
+
+function drawEffects(ctx, game, toScreen, zoom) {
+  for (const e of game.effects) {
+    const age = game.time - e.t0;
+    if (age < 0 || age > 1.4) continue;
+    const p = age / 1.4;
+    const [sx, sy] = toScreen(e.x, e.y);
+    const color = e.kind === 'survey' ? '90,208,138' : '127,212,255';
+    // Two rings: a fast bright one, a slower wider echo (surveys only).
+    ctx.strokeStyle = `rgba(${color},${(1 - p) * 0.9})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(sx, sy, (e.r + 12 + p * 95) * zoom, 0, Math.PI * 2);
+    ctx.stroke();
+    if (e.kind === 'survey') {
+      const p2 = Math.max(0, p - 0.18) / 0.82;
+      ctx.strokeStyle = `rgba(${color},${(1 - p2) * 0.55})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, (e.r + 12 + p2 * 130) * zoom, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // The gains, floating up and fading.
+    const ty = sy - e.r * zoom - 20 - p * 30;
+    ctx.globalAlpha = Math.min(1, (1 - p) * 1.6);
+    ctx.font = 'bold 16px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = e.kind === 'survey' ? '#5ad08a' : '#7fd4ff';
+    ctx.fillText(e.text, sx, ty);
+    if (e.sub) {
+      ctx.font = FONT;
+      ctx.fillStyle = e.sub.startsWith('+') ? '#ffcf7a' : '#ff8a7a';
+      ctx.fillText(e.sub, sx, ty + 17);
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'left';
+  }
+}
+
+// --- off-screen objective arrow --------------------------------------------
+// The cluster is wider than the camera: when the objective (the laid-in
+// course, else the nearest uncharted site) is off-screen, a gold arrow on
+// the screen edge points the way, with the range under it.
+
+function drawTargetArrow(ctx, game, world, ship, toScreen) {
+  let tx, ty, name;
+  if (game.course) {
+    tx = game.course.x; ty = game.course.y;
+    const site = game.course.siteIndex >= 0 ? world.sites[game.course.siteIndex] : null;
+    name = site ? site.name : 'COURSE';
+  } else {
+    let best = null, bestD = Infinity;
+    for (const s of world.sites) {
+      if (s.charted) continue;
+      const d = dist(ship.x, ship.y, s.x, s.y);
+      if (d < bestD) { best = s; bestD = d; }
+    }
+    if (!best) return;
+    tx = best.x; ty = best.y; name = best.name;
+  }
+  const [sx, sy] = toScreen(tx, ty);
+  const M = 64; // on-screen margin: inside this, no arrow is needed
+  if (sx >= M && sx <= CFG.viewW - M && sy >= M && sy <= CFG.viewH - M) return;
+  const cx = CFG.viewW / 2, cy = CFG.viewH / 2;
+  const ang = Math.atan2(sy - cy, sx - cx);
+  const ax = Math.max(44, Math.min(CFG.viewW - 44, sx));
+  const ay = Math.max(64, Math.min(CFG.viewH - 44, sy));
+  ctx.save();
+  ctx.translate(ax, ay);
+  ctx.rotate(ang);
+  ctx.fillStyle = '#ffcf7a';
+  ctx.beginPath();
+  ctx.moveTo(15, 0); ctx.lineTo(-9, -9); ctx.lineTo(-4, 0); ctx.lineTo(-9, 9);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  const d = Math.round(dist(ship.x, ship.y, tx, ty));
+  label(ctx, `${name} · ${d}`, ax, ay + 26, '#ffcf7a');
 }
 
 // --- HUD / log / minimap -------------------------------------------------
@@ -460,7 +560,60 @@ function drawHud(ctx, game, world, ship) {
     ctx.fillStyle = '#7fd4ff';
     ctx.fillRect(cx - 170, 82, 340 * Math.min(1, active.p), 6);
     ctx.textAlign = 'left';
+  } else if (game.phase === 'playing') {
+    // No channel running: the same slot carries the objective line — the
+    // one next step, in plain words, so a first-time pilot is never left
+    // wondering what to do. It also keeps the staged play frame honest.
+    const guide = guideText(game, world, ship);
+    if (guide) {
+      const cx = W / 2;
+      ctx.font = FONT_BIG;
+      const w = Math.min(W - 80, ctx.measureText(guide).width + 44);
+      ctx.fillStyle = 'rgba(4,8,18,0.66)';
+      ctx.fillRect(cx - w / 2, 58, w, 30);
+      ctx.strokeStyle = 'rgba(255,207,122,0.4)';
+      ctx.strokeRect(cx - w / 2 + 0.5, 58.5, w, 30);
+      ctx.fillStyle = '#ffcf7a';
+      ctx.textAlign = 'center';
+      ctx.fillText(guide, cx, 79);
+      ctx.textAlign = 'left';
+    }
   }
+}
+
+// The next step, from state: work a site in range first, then a fuel
+// warning, then the laid-in course, then how to lay one in.
+function guideText(game, world, ship) {
+  if (ship.docked) return null;
+  for (const s of world.sites) {
+    if (!s.scanned && !s.charted && dist(ship.x, ship.y, s.x, s.y) - s.radius < CFG.scanRange) {
+      return `HOLD [E] TO SCAN ${s.name}`;
+    }
+  }
+  for (const s of world.sites) {
+    if (s.scanned && !s.charted && dist(ship.x, ship.y, s.x, s.y) - s.radius < CFG.surveyRange) {
+      return `HOLD [F] TO SURVEY ${s.name}`;
+    }
+  }
+  if (ship.fuel < 30) {
+    return 'FUEL LOW — DOCK AT KESTREL STATION, OR SCOOP THE GAS GIANT’S STORM BAND';
+  }
+  if (game.course) {
+    const site = game.course.siteIndex >= 0 ? world.sites[game.course.siteIndex] : null;
+    const d = Math.round(dist(ship.x, ship.y, game.course.x, game.course.y));
+    return site ? `COURSE SET — ${site.name} · ${d}` : `COURSE SET · ${d} TO GO`;
+  }
+  let best = null, bestD = Infinity;
+  for (const s of world.sites) {
+    if (s.charted) continue;
+    const d = dist(ship.x, ship.y, s.x, s.y);
+    if (d < bestD) { best = s; bestD = d; }
+  }
+  if (!best) return null;
+  if (chartedCount(world) === 0) {
+    return 'CLICK A GOLD-RINGED SITE TO LAY IN A COURSE — OR FLY WITH [W] [A] [D]';
+  }
+  return `NEXT SITE ${best.name} · ${Math.round(bestD)} — CLICK IT TO LAY IN A COURSE`;
 }
 
 function drawLog(ctx, game) {

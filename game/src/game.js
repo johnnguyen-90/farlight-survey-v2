@@ -21,6 +21,8 @@ export function createGame(seed) {
     course: null,       // { x, y, siteIndex } or null
     scan: { site: null, progress: 0 },
     survey: { site: null, progress: 0 },
+    effects: [],        // { kind, x, y, r, t0, text, sub } — render-only juice
+                        // for scan/survey completions; never feeds the sim
     rockHits: 0,
     refuelled: 0,
     scooped: 0,
@@ -48,6 +50,11 @@ export function stepGame(game, world, ship, ctrl, dt) {
   if (game.phase !== PHASE.PLAY) return;
 
   game.time += dt;
+
+  // Retire spent visual effects (they live 1.4 s of game time).
+  if (game.effects.length > 0) {
+    game.effects = game.effects.filter(e => game.time - e.t0 < 1.4);
+  }
 
   // --- steering toward a laid-in course ---------------------------------
   // A velocity controller: aim for a speed toward the target that shrinks
@@ -203,6 +210,10 @@ function updateChannels(game, world, ship, ctrl, dt) {
     site.scanHint = scanHintFor(site.type);
     game.scan.site = null;
     game.scan.progress = 0;
+    game.effects.push({
+      kind: 'scan', x: site.x, y: site.y, r: site.radius, t0: game.time,
+      text: 'SCANNED', sub: '',
+    });
     logLine(game, `SCAN ${site.name}: ${site.scanHint}`);
   }
 
@@ -247,6 +258,15 @@ function completeSurvey(game, world, ship, site) {
     }
   }
   const n = chartedCount(world);
+  // The reward moment gets a visual payoff in the renderer: a burst ring
+  // and the gains floating up off the site (+DATA, then credits / hull).
+  const dataGain = CFG.dataPerSurvey + finding.data;
+  const sub = finding.credits > 0 ? `+${finding.credits}¢ salvage`
+    : finding.hull < 0 ? `${finding.hull} hull` : '';
+  game.effects.push({
+    kind: 'survey', x: site.x, y: site.y, r: site.radius, t0: game.time,
+    text: `+${dataGain} DATA`, sub,
+  });
   logLine(game, `SURVEY ${site.name} (${n}/12): ${finding.text}${extra}`);
 }
 
